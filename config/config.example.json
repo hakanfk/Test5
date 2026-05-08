@@ -1,0 +1,82 @@
+{
+  "project_name": "Hyperliquid Quant System (from scratch)",
+  "version": "0.1.0",
+
+  "_comment": "Copy this file to config.json (which is gitignored) and fill in api_key/secret_key, OR leave them blank and set the HYPERLIQUID_API_KEY / HYPERLIQUID_SECRET_KEY environment variables.",
+
+  "broker": {
+    "name": "hyperliquid",
+    "testnet": true,
+    "rate_limit_per_second": 10,
+    "data_path": "ohlcvs.pickle",
+    "ws_enabled": false,
+    "ws_max_staleness_seconds": 30,
+    "api_key": "",
+    "secret_key": ""
+  },
+
+  "trading": {
+    "instruments": ["BTC", "ETH", "SOL"],
+    "bar_granularity": "1m",
+    "vol_target": 0.20,
+    "leverage_cap": 10.0,
+    "position_inertia": 0.10,
+    "execution_cost": 0.001,
+    "forecast_threshold": 0.20
+  },
+
+  "strategies": {
+    "crypto_momentum": {
+      "enabled": false,
+      "weight": 0.30,
+      "adx_threshold": 25,
+      "ema_pairs": [[10, 20], [20, 50], [50, 200]]
+    },
+    "bollinger_reversion": {
+      "enabled": false,
+      "weight": 0.20,
+      "bb_period": 20,
+      "bb_std": 2.0
+    },
+    "dual_momentum": {
+      "enabled": false,
+      "weight": 0.20,
+      "momentum_lookback": 60,
+      "top_n_momentum": 3
+    },
+    "funding_arbitrage": {
+      "enabled": false,
+      "weight": 0.30,
+      "funding_threshold_short": 0.0001,
+      "funding_threshold_long": -0.0001,
+      "funding_stop_loss": 0.02,
+      "min_holding_hours": 8
+    },
+    "test_pingpong": {
+      "enabled": true,
+      "weight": 1.0,
+      "flip_every_bars": 3
+    }
+  },
+
+  "backtesting": {
+    "start_date": "2023-01-01",
+    "end_date": "2024-12-31",
+    "initial_capital": 10000,
+    "granularity": "1d"
+  },
+
+  "risk_management": {
+    "max_drawdown": 0.20,
+    "daily_loss_limit": 0.05,
+    "position_size_limit": 0.20,
+    "max_slippage_bps": 3,
+    "daily_profit_target": 0.10,
+    "use_kelly_criterion": false
+  },
+
+  "output": {
+    "save_results": true,
+    "results_dir": "results"
+  }
+}

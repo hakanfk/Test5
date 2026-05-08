@@ -1,0 +1,58 @@
+# ============================================================
+# SECRETS — never commit these
+# ============================================================
+.env
+.env.*
+!.env.example
+
+# Real config with API keys (template lives in config.example.json)
+config/config.json
+
+# Loose key dumps from diagnostics
+test_api_key.txt
+*.key
+*.pem
+
+# ============================================================
+# Runtime artifacts
+# ============================================================
+
+# Live-trading dashboard state
+state/
+*.tmp
+
+# Backtest outputs
+results/
+logs/
+*.log
+
+# Cached market data
+*.pickle
+*.pkl
+
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# ============================================================
+# Editor / OS
+# ============================================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

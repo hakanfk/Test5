@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hyperliquid Live Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1f262e;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --amber: #d29922;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+    padding: 20px;
+  }
+  h1 { font-size: 1.5rem; margin-bottom: 6px; }
+  .header {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    margin-bottom: 20px;
+  }
+  .header-meta { color: var(--text-dim); font-size: 0.85rem; }
+  .kpi-row {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 16px; margin-bottom: 20px;
+  }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px;
+  }
+  .kpi-label {
+    color: var(--text-dim); font-size: 0.8rem;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .kpi-value {
+    font-size: 1.6rem; font-weight: 600;
+    margin-top: 4px;
+  }
+  .kpi-sub { color: var(--text-dim); font-size: 0.85rem; margin-top: 2px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; margin-bottom: 20px;
+  }
+  .panel h2 {
+    font-size: 1rem; margin-bottom: 12px; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td {
+    padding: 8px 10px; text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  th { color: var(--text-dim); font-weight: 500; font-size: 0.8rem; }
+  tr:last-child td { border-bottom: none; }
+  .green { color: var(--green); }
+  .red   { color: var(--red); }
+  .amber { color: var(--amber); }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px;
+    font-size: 0.75rem; font-weight: 500; text-transform: uppercase;
+  }
+  .badge-normal   { background: rgba(63,185,80,.15); color: var(--green); }
+  .badge-caution  { background: rgba(210,153,34,.15); color: var(--amber); }
+  .badge-warning  { background: rgba(210,153,34,.25); color: var(--amber); }
+  .badge-critical { background: rgba(248,81,73,.20); color: var(--red); }
+  .badge-shutdown { background: var(--red); color: #fff; }
+  /* Decision-row badges */
+  .badge-executed     { background: rgba(63,185,80,.20); color: var(--green); }
+  .badge-scaled       { background: rgba(210,153,34,.25); color: var(--amber); }
+  .badge-rejected     { background: var(--red); color: #fff; }
+  .badge-dust         { background: rgba(139,148,158,.20); color: var(--text-dim); }
+  .badge-error        { background: rgba(248,81,73,.30); color: #fff; border: 1px solid var(--red); }
+  .badge-belowthresh  { background: rgba(88,166,255,.20); color: var(--accent); }
+  .alert {
+    background: rgba(248,81,73,.15); border: 1px solid var(--red);
+    color: var(--red); padding: 12px; border-radius: 8px;
+    margin-bottom: 16px; font-weight: 500;
+  }
+  .empty { color: var(--text-dim); font-style: italic; padding: 20px 0; }
+  #equityChart { max-height: 220px; }
+  .strategies span {
+    display: inline-block; background: var(--panel-2);
+    padding: 4px 10px; border-radius: 4px; font-size: 0.85rem;
+    margin-right: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>📈 Hyperliquid Live Dashboard</h1>
+    <div class="header-meta" id="metaLine">Waiting for state…</div>
+  </div>
+  <div class="header-meta">Auto-refresh 2s</div>
+</div>
+
+<div id="shutdownBanner"></div>
+
+<details class="panel" id="settingsPanel">
+  <summary style="cursor:pointer; font-size:1rem; color:var(--text-dim);
+                  text-transform:uppercase; letter-spacing:0.05em;">
+    ⚙ Settings (click to expand)
+  </summary>
+  <div id="settingsForm" style="margin-top:16px;">
+    <div class="grid-2" style="gap:24px;">
+      <div>
+        <h3 style="font-size:0.85rem; color:var(--text-dim); margin-bottom:8px;">Trading</h3>
+        <label class="setting"><span>Bar granularity</span>
+          <select id="s_bar_granularity">
+            <option>1m</option><option>5m</option><option>15m</option>
+            <option>1h</option><option>4h</option><option>1d</option>
+          </select></label>
+        <label class="setting"><span>Vol target</span>
+          <input id="s_vol_target" type="number" step="0.01" min="0" max="2"></label>
+        <label class="setting"><span>Leverage cap</span>
+          <input id="s_leverage_cap" type="number" step="0.5" min="1" max="50"></label>
+        <label class="setting"><span>Position inertia</span>
+          <input id="s_position_inertia" type="number" step="0.01" min="0" max="1"></label>
+        <label class="setting"><span>Execution cost</span>
+          <input id="s_execution_cost" type="number" step="0.0001" min="0" max="0.1"></label>
+        <label class="setting"><span>Forecast threshold</span>
+          <input id="s_forecast_threshold" type="number" step="0.05" min="0" max="1"></label>
+      </div>
+      <div>
+        <h3 style="font-size:0.85rem; color:var(--text-dim); margin-bottom:8px;">Risk</h3>
+        <label class="setting"><span>Max drawdown</span>
+          <input id="s_max_drawdown" type="number" step="0.01" min="0" max="1"></label>
+        <label class="setting"><span>Daily loss limit</span>
+          <input id="s_daily_loss_limit" type="number" step="0.01" min="0" max="1"></label>
+        <label class="setting"><span>Daily profit target</span>
+          <input id="s_daily_profit_target" type="number" step="0.01" min="0" max="2"></label>
+        <label class="setting"><span>Position size limit</span>
+          <input id="s_position_size_limit" type="number" step="0.01" min="0" max="1"></label>
+        <label class="setting"><span>Max slippage (bps)</span>
+          <input id="s_max_slippage_bps" type="number" step="1" min="1" max="500"></label>
+      </div>
+    </div>
+    <div style="margin-top:16px;">
+      <h3 style="font-size:0.85rem; color:var(--text-dim); margin-bottom:8px;">Broker</h3>
+      <label class="setting" style="max-width:50%;"><span>Min trade notional ($)</span>
+        <input id="s_min_trade_notional_usd" type="number" step="1" min="1" max="10000"></label>
+      <label class="setting" style="max-width:50%;"><span>WS enabled</span>
+        <input id="s_ws_enabled" type="checkbox"></label>
+      <label class="setting" style="max-width:50%;"><span>Rate limit (req/s)</span>
+        <input id="s_rate_limit_per_second" type="number" step="1" min="1" max="100"></label>
+    </div>
+
+    <!-- ============= Strategies section ============= -->
+    <div style="margin-top:20px; padding-top:14px;
+                border-top:1px solid var(--border);">
+      <h3 style="font-size:0.85rem; color:var(--text-dim); margin-bottom:6px;">
+        Strategies
+      </h3>
+      <p style="color:var(--text-dim); font-size:0.75rem; margin-bottom:12px;">
+        Toggle which strategies are active and their weights in the
+        weighted-average forecast combiner. <strong>Restart required</strong>
+        for changes to take effect — these values are read once at engine init.
+      </p>
+
+      <div class="grid-2" style="gap:24px;">
+        <!-- Per-strategy toggle + weight rows -->
+        <div>
+          <label class="setting"><span>BollingerReversion</span>
+            <span style="display:flex; gap:8px; align-items:center;">
+              <input id="s_strat_bollinger_enabled" type="checkbox">
+              <input id="s_strat_bollinger_weight" type="number"
+                     step="0.05" min="0" max="2"
+                     style="width:70px;" placeholder="weight">
+            </span>
+          </label>
+          <label class="setting"><span>CryptoMomentum</span>
+            <span style="display:flex; gap:8px; align-items:center;">
+              <input id="s_strat_momentum_enabled" type="checkbox">
+              <input id="s_strat_momentum_weight" type="number"
+                     step="0.05" min="0" max="2"
+                     style="width:70px;" placeholder="weight">
+            </span>
+          </label>
+          <label class="setting"><span>DualMomentum</span>
+            <span style="display:flex; gap:8px; align-items:center;">
+              <input id="s_strat_dual_enabled" type="checkbox">
+              <input id="s_strat_dual_weight" type="number"
+                     step="0.05" min="0" max="2"
+                     style="width:70px;" placeholder="weight">
+            </span>
+          </label>
+          <label class="setting"><span>TestPingPong (test only)</span>
+            <span style="display:flex; gap:8px; align-items:center;">
+              <input id="s_strat_pingpong_enabled" type="checkbox">
+              <input id="s_strat_pingpong_weight" type="number"
+                     step="0.05" min="0" max="2"
+                     style="width:70px;" placeholder="weight">
+            </span>
+          </label>
+        </div>
+
+        <!-- Per-strategy parameter knobs -->
+        <div>
+          <h4 style="font-size:0.75rem; color:var(--text-dim);
+                     text-transform:uppercase; margin-bottom:8px;">
+            Bollinger
+          </h4>
+          <label class="setting"><span>bb_period (bars)</span>
+            <input id="s_bb_period" type="number" step="1" min="2" max="500"></label>
+          <label class="setting"><span>bb_std (band width)</span>
+            <input id="s_bb_std" type="number" step="0.1" min="0.1" max="5"></label>
+
+          <h4 style="font-size:0.75rem; color:var(--text-dim);
+                     text-transform:uppercase; margin-top:12px;
+                     margin-bottom:8px;">
+            CryptoMomentum
+          </h4>
+          <label class="setting"><span>ADX threshold</span>
+            <input id="s_adx_threshold" type="number" step="1" min="0" max="100"></label>
+
+          <h4 style="font-size:0.75rem; color:var(--text-dim);
+                     text-transform:uppercase; margin-top:12px;
+                     margin-bottom:8px;">
+            DualMomentum
+          </h4>
+          <label class="setting"><span>Lookback (bars)</span>
+            <input id="s_dual_lookback" type="number" step="1" min="2" max="1000"></label>
+          <label class="setting"><span>Top N momentum</span>
+            <input id="s_dual_top_n" type="number" step="1" min="1" max="20"></label>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:16px; display:flex; gap:12px; align-items:center;">
+      <button id="saveSettings" style="background:var(--accent); color:#fff; border:0;
+        padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:500;">
+        Save Settings
+      </button>
+      <span id="saveStatus" style="color:var(--text-dim); font-size:0.85rem;"></span>
+    </div>
+  </div>
+</details>
+
+<style>
+  .setting { display:flex; align-items:center; justify-content:space-between;
+             margin-bottom:8px; gap:12px; }
+  .setting span { color:var(--text-dim); font-size:0.85rem; }
+  .setting input, .setting select {
+    background: var(--panel-2); color: var(--text); border:1px solid var(--border);
+    border-radius:4px; padding:4px 8px; min-width:90px; text-align:right;
+  }
+  .setting input[type="checkbox"] { min-width: auto; }
+</style>
+
+<div class="kpi-row">
+  <div class="kpi"><div class="kpi-label">Equity</div>
+    <div class="kpi-value" id="kEquity">—</div>
+    <div class="kpi-sub" id="kEquityPnl"></div></div>
+  <div class="kpi"><div class="kpi-label">Risk Level</div>
+    <div class="kpi-value" id="kRiskLevel">—</div>
+    <div class="kpi-sub" id="kRiskSub"></div></div>
+  <div class="kpi"><div class="kpi-label">Drawdown</div>
+    <div class="kpi-value" id="kDrawdown">—</div>
+    <div class="kpi-sub">peak-to-trough</div></div>
+  <div class="kpi"><div class="kpi-label">Trades / Signals</div>
+    <div class="kpi-value" id="kCounters">—</div>
+    <div class="kpi-sub" id="kCountersSub"></div></div>
+</div>
+
+<div class="panel">
+  <h2>Equity Curve</h2>
+  <canvas id="equityChart"></canvas>
+</div>
+
+<div class="grid-2">
+  <div class="panel"><h2>Open Positions</h2><div id="positionsTable"></div></div>
+  <div class="panel"><h2>Market Data</h2><div id="marketTable"></div></div>
+</div>
+
+<div class="grid-2">
+  <div class="panel"><h2>Recent Trades</h2><div id="tradesTable"></div></div>
+  <div class="panel">
+    <h2>Active Strategies</h2>
+    <div class="strategies" id="strategiesList"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Signal Lifecycle (latest iteration)</h2>
+  <div id="signalLifecycleTable"></div>
+</div>
+
+<div class="panel">
+  <h2>Risk Manager Decisions</h2>
+  <div id="decisionsTable"></div>
+</div>
+
+<div class="panel">
+  <h2>Operational Metrics</h2>
+  <div id="metricsTable"></div>
+</div>
+
+<script>
+const STATE_URL = "/state/live_state.json";
+const REFRESH_MS = 2000;
+
+let chart;
+
+function fmtSignedNum(x, decimals = 3) {
+  if (x === null || x === undefined || isNaN(x)) return "—";
+  const sign = x > 0 ? "+" : "";
+  return sign + Number(x).toFixed(decimals);
+}
+function fmtUsd(x) {
+  if (x === null || x === undefined) return "—";
+  return "$" + Number(x).toLocaleString(undefined, {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  });
+}
+function fmtPct(x) {
+  if (x === null || x === undefined) return "—";
+  const sign = x > 0 ? "+" : "";
+  return sign + Number(x).toFixed(2) + "%";
+}
+function pnlClass(x) { return x > 0 ? "green" : x < 0 ? "red" : ""; }
+
+function tableFromRows(headers, rows, emptyMsg) {
+  if (!rows.length) return `<div class="empty">${emptyMsg}</div>`;
+  let html = "<table><thead><tr>" +
+    headers.map(h => `<th>${h}</th>`).join("") +
+    "</tr></thead><tbody>";
+  for (const row of rows) {
+    html += "<tr>" + row.map(c => `<td>${c}</td>`).join("") + "</tr>";
+  }
+  html += "</tbody></table>";
+  return html;
+}
+
+function renderEquityChart(history) {
+  const labels = history.map(p => p.time.split("T")[1] || p.time);
+  const data   = history.map(p => p.value);
+  if (!chart) {
+    const ctx = document.getElementById("equityChart").getContext("2d");
+    chart = new Chart(ctx, {
+      type: "line",
+      data: { labels,
+        datasets: [{
+          data, borderColor: "#58a6ff", backgroundColor: "rgba(88,166,255,.1)",
+          tension: .3, pointRadius: 0, fill: true, borderWidth: 2,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#8b949e", maxTicksLimit: 8 },
+               grid: { color: "#30363d" } },
+          y: { ticks: { color: "#8b949e" },
+               grid: { color: "#30363d" } },
+        }
+      }
+    });
+  } else {
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = data;
+    chart.update("none");
+  }
+}
+
+async function refresh() {
+  try {
+    const resp = await fetch(STATE_URL + "?t=" + Date.now());
+    if (!resp.ok) throw new Error("no state file (" + resp.status + ")");
+    const s = await resp.json();
+    render(s);
+  } catch (e) {
+    document.getElementById("metaLine").textContent =
+      "Waiting for live_trading.py to start writing state…";
+  }
+}
+
+function render(s) {
+  // Header.
+  document.getElementById("metaLine").textContent =
+    `Last update: ${s.timestamp}  ·  iter ${s.iteration}  ·  ` +
+    `${s.engine?.timeframe ?? "?"}`;
+
+  // Equity + PnL.
+  const cur = s.equity?.current ?? 0;
+  const hist = s.equity?.history ?? [];
+  const start = hist.length ? hist[0].value : cur;
+  const pnlPct = start > 0 ? (cur / start - 1) * 100 : 0;
+  document.getElementById("kEquity").textContent = fmtUsd(cur);
+  const pnlEl = document.getElementById("kEquityPnl");
+  pnlEl.textContent = fmtPct(pnlPct);
+  pnlEl.className = "kpi-sub " + pnlClass(pnlPct);
+
+  // Risk level.
+  const lvl = (s.risk?.risk_level || "?").toUpperCase();
+  const lvlEl = document.getElementById("kRiskLevel");
+  lvlEl.innerHTML = `<span class="badge badge-${lvl.toLowerCase()}">${lvl}</span>`;
+  document.getElementById("kRiskSub").textContent =
+    `daily loss: ${(s.risk?.daily_loss ?? 0).toFixed(2)}%`;
+
+  document.getElementById("kDrawdown").textContent =
+    (s.risk?.current_drawdown ?? 0).toFixed(2) + "%";
+
+  document.getElementById("kCounters").textContent =
+    `${s.engine?.trades_executed ?? 0} / ${s.engine?.signals_generated ?? 0}`;
+  document.getElementById("kCountersSub").textContent =
+    `is_running: ${s.engine?.is_running}`;
+
+  // Shutdown banner.
+  const banner = document.getElementById("shutdownBanner");
+  if (s.risk?.is_shutdown) {
+    banner.innerHTML =
+      `<div class="alert">🚨 RISK SHUTDOWN — ${s.risk.shutdown_reason ?? ""}</div>`;
+  } else {
+    banner.innerHTML = "";
+  }
+
+  // Equity chart.
+  if (hist.length) renderEquityChart(hist);
+
+  // Positions table.
+  const positions = s.positions ?? {};
+  const market = s.market_data ?? {};
+  const posRows = Object.entries(positions).map(([sym, size]) => {
+    const m = market[sym] ?? {};
+    const mid = m.mid;
+    const notional = mid ? Math.abs(size) * mid : null;
+    return [
+      sym,
+      `<span class="${size > 0 ? "green" : "red"}">${size > 0 ? "LONG" : "SHORT"}</span>`,
+      Number(size).toFixed(5),
+      mid ? fmtUsd(mid) : "—",
+      notional ? fmtUsd(notional) : "—",
+    ];
+  });
+  document.getElementById("positionsTable").innerHTML =
+    tableFromRows(["Symbol", "Side", "Size", "Mid", "Notional"],
+                  posRows, "No open positions.");
+
+  // Market data table.
+  const mktRows = Object.entries(market).map(([sym, m]) => {
+    const spreadBps = m.mid ? (m.spread / m.mid * 10000).toFixed(1) : "—";
+    return [
+      sym,
+      fmtUsd(m.bid),
+      fmtUsd(m.ask),
+      spreadBps + " bps",
+      m.funding != null ? (m.funding * 100).toFixed(4) + "%" : "—",
+      m.source || "—",
+    ];
+  });
+  document.getElementById("marketTable").innerHTML =
+    tableFromRows(["Symbol", "Bid", "Ask", "Spread", "Funding", "Source"],
+                  mktRows, "No market data yet.");
+
+  // Recent trades table (newest first).
+  const trades = (s.recent_trades ?? []).slice().reverse();
+  const tradeRows = trades.map(t => [
+    t.time.split("T")[1] || t.time,
+    t.symbol,
+    `<span class="${t.side === 'buy' ? 'green' : t.side === 'sell' ? 'red' : 'amber'}">${t.side}</span>`,
+    Number(t.size).toFixed(5),
+    t.source,
+  ]);
+  document.getElementById("tradesTable").innerHTML =
+    tableFromRows(["Time", "Symbol", "Side", "Size", "Source"],
+                  tradeRows, "No trades placed yet.");
+
+  // Strategies.
+  const strats = s.strategies ?? [];
+  document.getElementById("strategiesList").innerHTML =
+    strats.length
+      ? strats.map(name => `<span>${name}</span>`).join("")
+      : `<div class="empty">No strategies initialized.</div>`;
+
+  // Risk-manager decisions (newest first).
+  const decisions = (s.recent_decisions ?? []).slice().reverse();
+  function fmtSig(obj) {
+    if (!obj) return "—";
+    const parts = Object.entries(obj).map(
+      ([sym, v]) => `${sym}:${Number(v).toFixed(3)}`
+    );
+    return parts.join(", ") || "(empty)";
+  }
+  const decRows = decisions.map(d => {
+    // Five distinct outcomes, each with its own colour & label so the
+    // dashboard timeline shows the signal's full lifecycle at a glance.
+    const badgeMap = {
+      executed:        `<span class="badge badge-executed">EXECUTED</span>`,
+      scaled:          `<span class="badge badge-scaled">SCALED</span>`,
+      rejected:        `<span class="badge badge-rejected">REJECTED</span>`,
+      dust_skipped:    `<span class="badge badge-dust">DUST SKIP</span>`,
+      order_error:     `<span class="badge badge-error">ORDER ERROR</span>`,
+      below_threshold: `<span class="badge badge-belowthresh">BELOW THRESH</span>`,
+    };
+    const typeBadge = badgeMap[d.type] ||
+      `<span class="badge badge-scaled">${(d.type || "?").toUpperCase()}</span>`;
+    return [
+      d.time.split("T")[1] || d.time,
+      typeBadge,
+      `<span class="badge badge-${(d.risk_level||"normal").toLowerCase()}">${(d.risk_level||"?").toUpperCase()}</span>`,
+      d.reason || "—",
+      fmtSig(d.original),
+      fmtSig(d.modified),
+    ];
+  });
+  document.getElementById("decisionsTable").innerHTML =
+    tableFromRows(
+      ["Time", "Type", "Risk Level", "Reason", "Original Signal", "Modified Signal"],
+      decRows,
+      "No risk-manager interventions yet."
+    );
+
+  // Signal Lifecycle table — per-instrument pipeline view of the
+  // most recent iteration.  Mirrors the per-iteration log block in
+  // _emit_signal_traces, but rendered as a table for at-a-glance
+  // scanning.
+  const traces = s.signal_traces || {};
+  // Short display names for the verbose internal strategy keys.
+  const SHORT = {
+    bollinger_reversion: "BR",
+    crypto_momentum:     "CM",
+    dual_momentum:       "DM",
+    test_pingpong:       "PP",
+    funding_arbitrage:   "FA",
+  };
+  const traceRows = Object.entries(traces).map(([sym, t]) => {
+    // Z-score per strategy (Bollinger is the only one that records
+    // a z-score; others don't).  Show as "BR: -1.45".
+    const zs = t.zscores || {};
+    const zPieces = Object.entries(zs)
+      .filter(([_, v]) => v !== null && v !== undefined)
+      .map(([k, v]) => (SHORT[k] || k) + ": " + Number(v).toFixed(3));
+    const zCell = zPieces.length ? zPieces.join("<br>") : "—";
+
+    // Per-strategy contribution to the combined forecast.
+    // Format: "BR  +0.45 × 0.75 = +0.34" — one line per strategy.
+    const contribs = t.strategy_contribs || [];
+    const contribLines = contribs.map(c => {
+      const name = SHORT[c.strategy] || c.strategy;
+      return `${name}&nbsp;&nbsp;${fmtSignedNum(c.forecast, 3)}` +
+             ` × ${c.norm_weight.toFixed(2)}` +
+             ` = ${fmtSignedNum(c.term, 3)}`;
+    });
+    const contribCell = contribLines.length
+      ? `<span style="font-family:ui-monospace,monospace; font-size:0.78rem;">`
+        + contribLines.join("<br>") + `</span>`
+      : "—";
+
+    // Combined forecast (sum of all the strategy term contributions).
+    const fc = t.combined_forecast;
+    const fcCell = (fc !== undefined && fc !== null)
+      ? `<strong>${fmtSignedNum(fc, 3)}</strong>` : "—";
+
+    // Vol-targeted target dollars (post-threshold).
+    const tdol = t.target_dollars;
+    const tdolCell = (tdol !== undefined && tdol !== null)
+      ? fmtUsd(tdol) : "—";
+
+    // After risk-manager (in dollars).
+    let arCell = "—";
+    if (t.after_risk !== undefined && t.price) {
+      const arDol = t.after_risk * t.price;
+      arCell = fmtUsd(arDol);
+    }
+
+    // Required change in dollars.
+    const ncCell = (t.notional_change !== undefined)
+      ? fmtUsd(t.required_change > 0 ? t.notional_change
+                                     : -t.notional_change)
+      : "—";
+
+    // Outcome badge — same colour scheme as the decisions panel.
+    const outcomeMap = {
+      EXECUTED:        `<span class="badge badge-executed">EXECUTED</span>`,
+      DUST_SKIP:       `<span class="badge badge-dust">DUST SKIP</span>`,
+      ERROR:           `<span class="badge badge-error">ERROR</span>`,
+    };
+    let outcome = t.outcome ? outcomeMap[t.outcome] : null;
+    if (!outcome) {
+      if (t.below_threshold) {
+        outcome = `<span class="badge badge-belowthresh">BELOW THRESH</span>`;
+      } else if (t.risk_approved === false) {
+        outcome = `<span class="badge badge-rejected">REJECTED</span>`;
+      } else {
+        outcome = `<span class="badge badge-scaled">PROCESSING</span>`;
+      }
+    }
+
+    return [sym, zCell, contribCell, fcCell,
+            tdolCell, arCell, ncCell, outcome];
+  });
+  document.getElementById("signalLifecycleTable").innerHTML =
+    tableFromRows(
+      ["Symbol", "Z-score",
+       "Strategy contribs (forecast × weight = term)",
+       "Combined", "Vol-target $",
+       "After risk $", "Δ Notional", "Outcome"],
+      traceRows,
+      "Signal traces will appear here after the first iteration completes."
+    );
+
+  // Operational metrics table.
+  const m = s.metrics || {};
+  function fmtMs(seconds) {
+    if (seconds == null || isNaN(seconds)) return "—";
+    return (seconds * 1000).toFixed(1) + " ms";
+  }
+  function fmtBps(bps) {
+    if (bps == null || isNaN(bps)) return "—";
+    const sign = bps > 0 ? "+" : "";
+    return sign + bps.toFixed(2) + " bps";
+  }
+  // Choose the right formatter per metric — anything in seconds → ms,
+  // bps → signed bps, everything else raw.
+  function fmt(name, v) {
+    if (v == null) return "—";
+    if (name.endsWith("_seconds") || name.startsWith("order.") ||
+        name.startsWith("loop.")) return fmtMs(v);
+    if (name.includes("bps")) return fmtBps(v);
+    return Number(v).toFixed(3);
+  }
+  const metricRows = Object.entries(m).map(([name, st]) => {
+    if (!st || !st.window) return [name, "—", "—", "—", "—", "—", "—"];
+    return [
+      name,
+      st.count,
+      fmt(name, st.mean),
+      fmt(name, st.p50),
+      fmt(name, st.p95),
+      fmt(name, st.p99),
+      fmt(name, st.max),
+    ];
+  });
+  document.getElementById("metricsTable").innerHTML =
+    tableFromRows(
+      ["Metric", "N", "Mean", "p50", "p95", "p99", "Max"],
+      metricRows,
+      "No metrics recorded yet — run a smoke test or live engine to populate."
+    );
+}
+
+// ========= Settings form =========
+async function loadSettingsForm() {
+  try {
+    const r = await fetch("/config/config.json?t=" + Date.now());
+    const cfg = await r.json();
+    const t = cfg.trading || {};
+    const rk = cfg.risk_management || {};
+    const b = cfg.broker || {};
+    const s = cfg.strategies || {};
+    const bb  = s.bollinger_reversion || {};
+    const cm  = s.crypto_momentum    || {};
+    const dm  = s.dual_momentum      || {};
+    const pp  = s.test_pingpong      || {};
+    document.getElementById("s_bar_granularity").value = t.bar_granularity || "1m";
+    document.getElementById("s_vol_target").value = t.vol_target ?? 0.20;
+    document.getElementById("s_leverage_cap").value = t.leverage_cap ?? 10;
+    document.getElementById("s_position_inertia").value = t.position_inertia ?? 0.10;
+    document.getElementById("s_execution_cost").value = t.execution_cost ?? 0.001;
+    document.getElementById("s_forecast_threshold").value = t.forecast_threshold ?? 0.0;
+    document.getElementById("s_max_drawdown").value = rk.max_drawdown ?? 0.20;
+    document.getElementById("s_daily_loss_limit").value = rk.daily_loss_limit ?? 0.05;
+    document.getElementById("s_daily_profit_target").value = rk.daily_profit_target ?? 0.10;
+    document.getElementById("s_position_size_limit").value = rk.position_size_limit ?? 0.20;
+    document.getElementById("s_max_slippage_bps").value = rk.max_slippage_bps ?? 50;
+    document.getElementById("s_min_trade_notional_usd").value = b.min_trade_notional_usd ?? 10;
+    document.getElementById("s_ws_enabled").checked = !!b.ws_enabled;
+    document.getElementById("s_rate_limit_per_second").value = b.rate_limit_per_second ?? 10;
+
+    // Strategies — toggles + weights
+    document.getElementById("s_strat_bollinger_enabled").checked = !!bb.enabled;
+    document.getElementById("s_strat_bollinger_weight").value    = bb.weight ?? 1.0;
+    document.getElementById("s_strat_momentum_enabled").checked  = !!cm.enabled;
+    document.getElementById("s_strat_momentum_weight").value     = cm.weight ?? 0.30;
+    document.getElementById("s_strat_dual_enabled").checked      = !!dm.enabled;
+    document.getElementById("s_strat_dual_weight").value         = dm.weight ?? 0.20;
+    document.getElementById("s_strat_pingpong_enabled").checked  = !!pp.enabled;
+    document.getElementById("s_strat_pingpong_weight").value     = pp.weight ?? 1.0;
+
+    // Per-strategy params
+    document.getElementById("s_bb_period").value      = bb.bb_period ?? 20;
+    document.getElementById("s_bb_std").value         = bb.bb_std    ?? 2.0;
+    document.getElementById("s_adx_threshold").value  = cm.adx_threshold ?? 25;
+    document.getElementById("s_dual_lookback").value  = dm.momentum_lookback ?? 60;
+    document.getElementById("s_dual_top_n").value     = dm.top_n_momentum    ?? 3;
+  } catch (e) {
+    console.error("Could not load config:", e);
+  }
+}
+
+async function saveSettings() {
+  const status = document.getElementById("saveStatus");
+  status.textContent = "Saving…";
+  const update = {
+    trading: {
+      bar_granularity: document.getElementById("s_bar_granularity").value,
+      vol_target: parseFloat(document.getElementById("s_vol_target").value),
+      leverage_cap: parseFloat(document.getElementById("s_leverage_cap").value),
+      position_inertia: parseFloat(document.getElementById("s_position_inertia").value),
+      execution_cost: parseFloat(document.getElementById("s_execution_cost").value),
+      forecast_threshold: parseFloat(document.getElementById("s_forecast_threshold").value),
+    },
+    risk_management: {
+      max_drawdown: parseFloat(document.getElementById("s_max_drawdown").value),
+      daily_loss_limit: parseFloat(document.getElementById("s_daily_loss_limit").value),
+      daily_profit_target: parseFloat(document.getElementById("s_daily_profit_target").value),
+      position_size_limit: parseFloat(document.getElementById("s_position_size_limit").value),
+      max_slippage_bps: parseFloat(document.getElementById("s_max_slippage_bps").value),
+    },
+    broker: {
+      min_trade_notional_usd: parseFloat(document.getElementById("s_min_trade_notional_usd").value),
+      ws_enabled: document.getElementById("s_ws_enabled").checked,
+      rate_limit_per_second: parseFloat(document.getElementById("s_rate_limit_per_second").value),
+    },
+    strategies: {
+      bollinger_reversion: {
+        enabled: document.getElementById("s_strat_bollinger_enabled").checked,
+        weight:  parseFloat(document.getElementById("s_strat_bollinger_weight").value),
+        bb_period: parseFloat(document.getElementById("s_bb_period").value),
+        bb_std:    parseFloat(document.getElementById("s_bb_std").value),
+      },
+      crypto_momentum: {
+        enabled: document.getElementById("s_strat_momentum_enabled").checked,
+        weight:  parseFloat(document.getElementById("s_strat_momentum_weight").value),
+        adx_threshold: parseFloat(document.getElementById("s_adx_threshold").value),
+      },
+      dual_momentum: {
+        enabled: document.getElementById("s_strat_dual_enabled").checked,
+        weight:  parseFloat(document.getElementById("s_strat_dual_weight").value),
+        momentum_lookback: parseFloat(document.getElementById("s_dual_lookback").value),
+        top_n_momentum:    parseFloat(document.getElementById("s_dual_top_n").value),
+      },
+      test_pingpong: {
+        enabled: document.getElementById("s_strat_pingpong_enabled").checked,
+        weight:  parseFloat(document.getElementById("s_strat_pingpong_weight").value),
+      },
+    },
+  };
+  try {
+    const r = await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(update),
+    });
+    const j = await r.json();
+    if (r.ok) {
+      status.textContent = "✓ Saved.  Restart live_trading.py to apply.";
+      status.style.color = "var(--green)";
+    } else {
+      status.textContent = "✗ Error: " + (j.error || r.status);
+      status.style.color = "var(--red)";
+    }
+  } catch (e) {
+    status.textContent = "✗ " + e.message;
+    status.style.color = "var(--red)";
+  }
+}
+
+document.getElementById("saveSettings").addEventListener("click", saveSettings);
+
+loadSettingsForm();
+refresh();
+setInterval(refresh, REFRESH_MS);
+</script>
+</body>
+</html>
